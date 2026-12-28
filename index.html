@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Blokria — Sandbox Blok 2D</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#79b5e0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:none; overscroll-behavior:none; }
+  #game { position:fixed; inset:0; display:block; }
+  .bar { position:fixed; left:0; right:0; display:flex; align-items:center; gap:8px; padding:8px 10px; z-index:20; pointer-events:none; }
+  #topbar { top:0; justify-content:space-between; }
+  #title { color:#fff; font-weight:800; font-size:20px; text-shadow:0 2px 0 rgba(0,0,0,.35); letter-spacing:.5px; }
+  #title small { font-size:11px; font-weight:600; opacity:.85; }
+  #fps { color:#fff; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(0,0,0,.4); background:rgba(0,0,0,.25);
+    padding:4px 8px; border-radius:999px; }
+  .tbtn { pointer-events:auto; border:3px solid rgba(0,0,0,.35); background:rgba(255,255,255,.92); color:#263238;
+    font-weight:800; font-size:14px; border-radius:12px; padding:9px 13px; cursor:pointer; box-shadow:0 3px 0 rgba(0,0,0,.3); }
+  .tbtn:active { transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.3); }
+  .tbtn.on { background:#ffd54f; }
+  #topright { display:flex; gap:8px; align-items:center; }
+  /* Hotbar */
+  #hotbar { position:fixed; left:50%; transform:translateX(-50%); bottom:10px; z-index:20; display:flex; gap:6px;
+    background:rgba(38,50,56,.55); padding:6px; border-radius:14px; }
+  .slot { width:52px; height:52px; border-radius:10px; border:3px solid rgba(255,255,255,.35); background:rgba(255,255,255,.12);
+    cursor:pointer; position:relative; padding:0; }
+  .slot canvas { width:100%; height:100%; display:block; border-radius:7px; }
+  .slot.sel { border-color:#ffd54f; box-shadow:0 0 0 2px rgba(0,0,0,.35), 0 0 14px rgba(255,213,79,.8); }
+  .slot .num { position:absolute; top:1px; left:4px; font-size:10px; font-weight:800; color:#fff; text-shadow:0 1px 2px #000; }
+  /* Touch controls */
+  #touch { position:fixed; inset:0; z-index:15; pointer-events:none; display:none; }
+  body.touch #touch { display:block; }
+  .pad { position:absolute; bottom:86px; display:flex; gap:14px; }
+  #padL { left:14px; } #padR { right:14px; }
+  .pbtn { pointer-events:auto; width:76px; height:76px; border-radius:50%; border:3px solid rgba(255,255,255,.55);
+    background:rgba(38,50,56,.45); color:#fff; font-size:34px; font-weight:800; display:flex; align-items:center; justify-content:center;
+    text-shadow:0 2px 0 rgba(0,0,0,.4); }
+  .pbtn.held { background:rgba(255,213,79,.75); color:#263238; }
+  #hint { position:fixed; left:50%; transform:translateX(-50%); bottom:74px; z-index:18; color:#fff; font-size:12.5px; font-weight:700;
+    text-shadow:0 1px 3px rgba(0,0,0,.6); background:rgba(0,0,0,.28); padding:5px 12px; border-radius:999px; white-space:nowrap; pointer-events:none; }
+  body.touch #hint { display:none; }
+  /* Start overlay */
+  #start { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:linear-gradient(180deg, rgba(41,98,155,.55), rgba(27,63,99,.72)); text-align:center; padding:20px; }
+  #start h1 { color:#fff; font-size:56px; font-weight:900; letter-spacing:1px; text-shadow:0 4px 0 rgba(0,0,0,.35); }
+  #start p { color:#eaf4ff; font-size:16px; font-weight:600; max-width:520px; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+  #playBtn { font-size:24px; font-weight:900; color:#263238; background:#ffd54f; border:4px solid rgba(0,0,0,.35);
+    border-radius:18px; padding:16px 42px; cursor:pointer; box-shadow:0 6px 0 rgba(0,0,0,.35); }
+  #playBtn:active { transform:translateY(4px); box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  #playSmall { color:#fff; background:none; border:none; font-size:14px; font-weight:700; text-decoration:underline; cursor:pointer; }
+  #rotate { position:fixed; inset:0; z-index:60; display:none; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+    background:rgba(27,63,99,.92); color:#fff; text-align:center; padding:24px; }
+  #rotate .phone { font-size:64px; animation:tilt 1.2s ease-in-out infinite alternate; }
+  @keyframes tilt { from { transform:rotate(0deg);} to { transform:rotate(90deg);} }
+  #rotate p { font-size:18px; font-weight:800; }
+  @media (max-width:640px) {
+    .slot { width:42px; height:42px; }
+    #title { font-size:16px; }
+    .tbtn { font-size:12.5px; padding:8px 10px; }
+    #start h1 { font-size:42px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="bar" id="topbar">
+  <div id="title">BLOKRIA <small>v0.1.0 fondasi</small></div>
+  <div id="topright">
+    <span id="fps">FPS -</span>
+    <button class="tbtn on" id="modeBtn" title="Mode tap di HP">⛏ Hancur</button>
+    <button class="tbtn" id="soundBtn" title="Suara">🔊</button>
+    <button class="tbtn" id="fsBtn" title="Fullscreen">⛶</button>
+    <button class="tbtn" id="resetBtn" title="Reset dunia">↺ Dunia</button>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="pad" id="padL">
+    <div class="pbtn" id="btnLeft">◀</div>
+    <div class="pbtn" id="btnRight">▶</div>
+  </div>
+  <div class="pad" id="padR">
+    <div class="pbtn" id="btnJump">⬆</div>
+  </div>
+</div>
+
+<div id="hint">A/D atau ←/→ jalan · Spasi lompat · Klik kiri hancurkan · Klik kanan pasang · 1–9 pilih blok</div>
+<div id="hotbar"></div>
+
+<div id="start">
+  <h1>BLOKRIA</h1>
+  <p>Game sandbox blok 2D. Jalan, lompat, hancurkan blok, lalu bangun sesukamu. Duniamu tersimpan otomatis di browser ini.</p>
+  <button id="playBtn">▶ MAIN</button>
+  <button id="playSmall">Main tanpa fullscreen</button>
+</div>
+
+<div id="rotate">
+  <div class="phone">📱</div>
+  <p>Putar HP jadi landscape ya, biar layarnya lega.</p>
+</div>
+
+<script>
+'use strict';
+/* ================= Blokria v0.1.0 — fondasi sandbox 2D ================= */
+const VERSION = '0.1.0';
+const TILE = 32;                 // ukuran 1 blok dalam unit dunia
+const WORLD_W = 220, WORLD_H = 64;
+const SAVE_KEY = 'blokria-world-v1';
+
+// ID blok
+const B = { AIR:0, GRASS:1, DIRT:2, STONE:3, WOOD:4, LEAVES:5, PLANKS:6, GLASS:7, BRICK:8, SAND:9, BEDROCK:10 };
+const BLOCK_NAME = {1:'Rumput',2:'Tanah',3:'Batu',4:'Kayu',5:'Daun',6:'Papan',7:'Kaca',8:'Bata',9:'Pasir',10:'Batuan Dasar'};
+const HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.WOOD, B.PLANKS, B.LEAVES, B.GLASS, B.BRICK, B.SAND];
+
+let world = new Uint8Array(WORLD_W * WORLD_H);
+const idx = (x,y) => y * WORLD_W + x;
+const inWorld = (x,y) => x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H;
+const getBlock = (x,y) => inWorld(x,y) ? world[idx(x,y)] : B.BEDROCK;
+const solid = (x,y) => getBlock(x,y) !== B.AIR;
+
+// hash deterministik buat tekstur & dekorasi
+function hash(x,y){ let h = (x*374761393 + y*668265263) ^ 0x5bf03635; h = (h ^ (h>>13)) * 1274126177; return ((h ^ (h>>16)) >>> 0) / 4294967295; }
+
+/* ---------- Pembuatan dunia ---------- */
+function surfaceY(x){
+  return Math.round(30 + Math.sin(x*0.045)*3 + Math.sin(x*0.013+2)*4 + Math.sin(x*0.11)*1.2);
+}
+function generateWorld(){
+  world = new Uint8Array(WORLD_W * WORLD_H);
+  for (let x=0; x<WORLD_W; x++){
+    const s = surfaceY(x);
+    for (let y=s; y<WORLD_H; y++){
+      let id;
+      if (y === WORLD_H-1) id = B.BEDROCK;
+      else if (y === s) id = B.GRASS;
+      else if (y <= s+3) id = B.DIRT;
+      else id = (hash(x,y) < 0.06) ? B.DIRT : B.STONE;
+      world[idx(x,y)] = id;
+    }
+  }
+  // pohon
+  for (let x=8; x<WORLD_W-8; x++){
+    if (hash(x, 777) < 0.055 && Math.abs(surfaceY(x)-surfaceY(x+1)) <= 1){
+      const s = surfaceY(x), trunk = 3 + Math.floor(hash(x,778)*2);
+      for (let i=1;i<=trunk;i++) if (inWorld(x,s-i)) world[idx(x,s-i)] = B.WOOD;
+      for (let dx=-2;dx<=2;dx++) for (let dy=-trunk-2;dy<=-trunk+1;dy++){
+        if (Math.abs(dx)===2 && dy===-trunk-2) continue;
+        if (dx===0 && dy>=-trunk) continue;
+        const px=x+dx, py=s+dy;
+        if (inWorld(px,py) && world[idx(px,py)]===B.AIR) world[idx(px,py)] = B.LEAVES;
+      }
+      x += 6;
+    }
+  }
+}
+
+/* ---------- Pemain ---------- */
+const player = { x: WORLD_W/2, y: 20, w: 0.7, h: 1.8, vx:0, vy:0, face:1, onGround:false, walkPhase:0, punch:0 };
+function spawnPlayer(){
+  const sx = Math.floor(WORLD_W/2);
+  player.x = sx + 0.15; player.y = surfaceY(sx) - player.h - 0.01;
+  player.vx = 0; player.vy = 0;
+}
+
+/* ---------- Simpan / muat ---------- */
+let selected = 0, mode = 'break', soundOn = true;
+function saveGame(){
+  try {
+    let bin = ''; const CH = 8192;
+    for (let i=0;i<world.length;i+=CH) bin += String.fromCharCode.apply(null, world.subarray(i, i+CH));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      v: VERSION, world: btoa(bin), px: player.x, py: player.y, sel: selected, sound: soundOn
+    }));
+  } catch(e){ /* penyimpanan penuh/diblokir: game tetap jalan */ }
+}
+let saveTimer = null;
+function saveSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveGame, 600); }
+function loadGame(){
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    const bin = atob(data.world);
+    if (bin.length !== WORLD_W * WORLD_H) return false;
+    world = new Uint8Array(WORLD_W * WORLD_H);
+    for (let i=0;i<bin.length;i++) world[i] = bin.charCodeAt(i);
+    player.x = data.px; player.y = data.py; selected = data.sel|0; soundOn = data.sound !== false;
+    return true;
+  } catch(e){ return false; }
+}
+
+/* ---------- Suara kecil (dibuat sendiri, tanpa file) ---------- */
+let audioCtx = null;
+function beep(freq, dur, type, vol){
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.05, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+const sfxBreak = () => beep(140, 0.09, 'sawtooth', 0.06);
+const sfxPlace = () => beep(320, 0.06, 'square', 0.045);
+const sfxJump  = () => beep(520, 0.08, 'sine', 0.035);
+
+/* ---------- Canvas & kamera ---------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let viewW = 0, viewH = 0, scale = 1; // scale: piksel layar per unit dunia
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewW = window.innerWidth; viewH = window.innerHeight;
+  canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+  canvas.style.width = viewW + 'px'; canvas.style.height = viewH + 'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  // tinggi pandangan ~15 blok di landscape, lebih sedikit di portrait sempit
+  const tilesHigh = viewW >= viewH ? 15 : 19;
+  scale = viewH / (tilesHigh * TILE);
+}
+window.addEventListener('resize', resize); resize();
+
+const cam = { x:0, y:0 };
+function updateCamera(dt){
+  const tx = (player.x + player.w/2) * TILE - viewW/(2*scale);
+  const ty = (player.y + player.h/2) * TILE - viewH/(2*scale);
+  const k = Math.min(1, dt * 8);
+  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  cam.x = Math.max(0, Math.min(WORLD_W*TILE - viewW/scale, cam.x));
+  cam.y = Math.max(-6*TILE, Math.min(WORLD_H*TILE - viewH/scale, cam.y));
+}
+
+/* ---------- Gambar blok ---------- */
+function drawBlock(c, id, px, py, size, tx, ty){
+  const u = size / 32; // unit pola
+  const speck = (n, color, s) => {
+    c.fillStyle = color;
+    for (let i=0;i<n;i++){
+      const rx = hash(tx*7+i, ty*13+id), ry = hash(tx*11+i, ty*17+id);
+      c.fillRect(px + rx*(size-s*u), py + ry*(size-s*u), s*u, s*u);
+    }
+  };
+  switch(id){
+    case B.GRASS:
+      c.fillStyle = '#8a5a33'; c.fillRect(px,py,size,size);
+      speck(7,'#75502c',4); speck(5,'#9c6a3d',3);
+      c.fillStyle = '#58b23e'; c.fillRect(px,py,size,11*u);
+      c.fillStyle = '#6cc653';
+      for (let i=0;i<6;i++){ const rx=hash(tx*3+i,ty); c.fillRect(px+rx*(size-4*u), py+9*u, 4*u, (3+hash(i,tx)*5)*u); }
+      speck(4,'#4da335',3);
+      break;
+    case B.DIRT:
+      c.fillStyle = '#8a5a33'; c.fillRect(px,py,size,size);
+      speck(9,'#75502c',4); speck(6,'#9c6a3d',3); speck(3,'#6b4525',3);
+      break;
+    case B.STONE:
+      c.fillStyle = '#8d9299'; c.fillRect(px,py,size,size);
+      speck(7,'#7a7f86',5); speck(5,'#9fa4ab',4);
+      c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = Math.max(1,1.5*u);
+      c.beginPath(); c.moveTo(px,py+16*u); c.lineTo(px+size,py+16*u); c.stroke();
+      break;
+    case B.WOOD:
+      c.fillStyle = '#6e4f2a'; c.fillRect(px,py,size,size);
+      c.fillStyle = '#5d4122';
+      for (let i=0;i<4;i++) c.fillRect(px+(4+i*8)*u, py, 3*u, size);
+      speck(4,'#7d5c33',3);
+      break;
+    case B.LEAVES:
+      c.fillStyle = '#3e8f35'; c.fillRect(px,py,size,size);
+      speck(12,'#357a2c',5); speck(9,'#4da845',4); speck(4,'#2c6625',4);
+      break;
+    case B.PLANKS:
+      c.fillStyle = '#c49a5c'; c.fillRect(px,py,size,size);
+      c.fillStyle = 'rgba(0,0,0,.22)';
+      for (let i=1;i<4;i++) c.fillRect(px, py+i*8*u-1*u, size, 2*u);
+      c.fillRect(px+((ty%2)?10:22)*u, py, 2*u, 8*u);
+      c.fillRect(px+((ty%2)?22:10)*u, py+8*u, 2*u, 8*u);
+      speck(4,'#b3894e',3);
+      break;
+    case B.GLASS:
+      c.fillStyle = 'rgba(190,230,245,.45)'; c.fillRect(px,py,size,size);
+      c.strokeStyle = 'rgba(240,252,255,.95)'; c.lineWidth = Math.max(1.5,2.5*u);
+      c.strokeRect(px+1.5*u, py+1.5*u, size-3*u, size-3*u);
+      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = Math.max(1,2*u);
+      c.beginPath(); c.moveTo(px+7*u,py+24*u); c.lineTo(px+17*u,py+8*u); c.stroke();
+      break;
+    case B.BRICK:
+      c.fillStyle = '#b8b0a4'; c.fillRect(px,py,size,size);
+      c.fillStyle = '#a34a3a';
+      for (let r=0;r<4;r++){
+        const off = (r%2) ? -8 : 0;
+        for (let col=0;col<3;col++) c.fillRect(px+(off+col*16+1)*u, py+(r*8+1)*u, 14*u, 6*u);
+      }
+      break;
+    case B.SAND:
+      c.fillStyle = '#e3d29b'; c.fillRect(px,py,size,size);
+      speck(10,'#d5c284',3); speck(6,'#efe0ae',3);
+      break;
+    case B.BEDROCK:
+      c.fillStyle = '#4a4a52'; c.fillRect(px,py,size,size);
+      speck(6,'#33333a',8); speck(5,'#62626c',6);
+      break;
+  }
+  c.strokeStyle = 'rgba(0,0,0,.14)'; c.lineWidth = 1;
+  c.strokeRect(px+0.5, py+0.5, size-1, size-1);
+}
+
+/* ---------- Partikel ---------- */
+const particles = [];
+function burst(tx, ty, id){
+  const colors = {1:'#58b23e',2:'#8a5a33',3:'#8d9299',4:'#6e4f2a',5:'#3e8f35',6:'#c49a5c',7:'#bee6f5',8:'#a34a3a',9:'#e3d29b'};
+  for (let i=0;i<14;i++){
+    particles.push({
+      x:(tx+0.5)*TILE, y:(ty+0.5)*TILE,
+      vx:(Math.random()-0.5)*260, vy:-Math.random()*260-40,
+      life:0.55+Math.random()*0.3, size:4+Math.random()*6, color:colors[id]||'#fff'
+    });
+  }
+}
+
+/* ---------- Aksi blok ---------- */
+const REACH = 5.5;
+function tileInReach(tx, ty){
+  const cx = player.x + player.w/2, cy = player.y + player.h/2;
+  return Math.hypot(tx+0.5-cx, ty+0.5-cy) <= REACH;
+}
+function breakBlock(tx, ty){
+  if (!inWorld(tx,ty) || !tileInReach(tx,ty)) return false;
+  const id = getBlock(tx,ty);
+  if (id === B.AIR || id === B.BEDROCK) return false;
+  world[idx(tx,ty)] = B.AIR;
+  burst(tx,ty,id); sfxBreak(); player.punch = 0.22; saveSoon();
+  return true;
+}
+function placeBlock(tx, ty){
+  if (!inWorld(tx,ty) || !tileInReach(tx,ty)) return false;
+  if (getBlock(tx,ty) !== B.AIR) return false;
+  // jangan pasang menimpa badan pemain
+  if (tx+1 > player.x && tx < player.x+player.w && ty+1 > player.y && ty < player.y+player.h) return false;
+  // harus nempel blok lain (atau tanah) biar terasa sandbox
+  if (!solid(tx+1,ty) && !solid(tx-1,ty) && !solid(tx,ty+1) && !solid(tx,ty-1)) return false;
+  world[idx(tx,ty)] = HOTBAR[selected];
+  sfxPlace(); player.punch = 0.22; saveSoon();
+  return true;
+}
+
+/* ---------- Input ---------- */
+const keys = {};
+let started = false;
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= HOTBAR.length) selectSlot(n-1);
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+const touchState = { left:false, right:false, jump:false };
+function bindPad(id, prop){
+  const el = document.getElementById(id);
+  const on = e => { e.preventDefault(); touchState[prop] = true; el.classList.add('held'); el.setPointerCapture && e.pointerId!==undefined && el.setPointerCapture(e.pointerId); };
+  const off = e => { e.preventDefault(); touchState[prop] = false; el.classList.remove('held'); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off);
+  el.addEventListener('lostpointercapture', () => { touchState[prop]=false; el.classList.remove('held'); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+bindPad('btnLeft','left'); bindPad('btnRight','right'); bindPad('btnJump','jump');
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once:true, passive:true });
+
+let pointerTile = null, holdAction = null, holdTimer = 0;
+function screenToTile(clientX, clientY){
+  const wx = cam.x + clientX/scale, wy = cam.y + clientY/scale;
+  return { tx: Math.floor(wx/TILE), ty: Math.floor(wy/TILE) };
+}
+canvas.addEventListener('pointerdown', e => {
+  if (!started) return;
+  const { tx, ty } = screenToTile(e.clientX, e.clientY);
+  pointerTile = { tx, ty };
+  let action;
+  if (e.pointerType === 'mouse') action = (e.button === 2) ? 'place' : 'break';
+  else action = mode;
+  holdAction = action; holdTimer = 0;
+  if (action === 'break') breakBlock(tx,ty); else placeBlock(tx,ty);
+});
+canvas.addEventListener('pointermove', e => { pointerTile = screenToTile(e.clientX, e.clientY); });
+const endHold = () => { holdAction = null; };
+canvas.addEventListener('pointerup', endHold);
+canvas.addEventListener('pointercancel', endHold);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (e.target === canvas) e.preventDefault(); });
+
+/* ---------- Hotbar UI ---------- */
+const hotbarEl = document.getElementById('hotbar');
+const slotEls = [];
+HOTBAR.forEach((id, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'slot'; btn.title = BLOCK_NAME[id];
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  drawBlock(c.getContext('2d'), id, 0, 0, 64, i*3+1, 2);
+  const num = document.createElement('span'); num.className='num'; num.textContent = i+1;
+  btn.appendChild(c); btn.appendChild(num);
+  btn.addEventListener('click', () => selectSlot(i));
+  hotbarEl.appendChild(btn); slotEls.push(btn);
+});
+function selectSlot(i){
+  selected = i;
+  slotEls.forEach((el,j) => el.classList.toggle('sel', j===i));
+  saveSoon();
+}
+
+/* ---------- Tombol atas ---------- */
+const modeBtn = document.getElementById('modeBtn');
+function setMode(m){
+  mode = m;
+  modeBtn.textContent = (mode === 'break') ? '⛏ Hancur' : '🧱 Pasang';
+  modeBtn.classList.toggle('on', mode === 'break');
+}
+modeBtn.addEventListener('click', () => setMode(mode === 'break' ? 'place' : 'break'));
+const soundBtn = document.getElementById('soundBtn');
+function refreshSound(){ soundBtn.textContent = soundOn ? '🔊' : '🔇'; }
+soundBtn.addEventListener('click', () => { soundOn = !soundOn; refreshSound(); saveSoon(); });
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (confirm('Reset dunia Blokria? Semua bangunanmu di browser ini akan hilang dan dunia dibuat ulang.')){
+    generateWorld(); spawnPlayer(); saveGame();
+  }
+});
+async function goFullscreen(){
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(()=>{});
+  } catch(e){}
+}
+document.getElementById('fsBtn').addEventListener('click', goFullscreen);
+
+const startEl = document.getElementById('start');
+function begin(full){
+  started = true; startEl.style.display = 'none';
+  if (document.activeElement) document.activeElement.blur();
+  if (full) goFullscreen();
+}
+document.getElementById('playBtn').addEventListener('click', () => begin(true));
+document.getElementById('playSmall').addEventListener('click', () => begin(false));
+// Spasi buat lompat, jangan sampai menekan ulang tombol yang terakhir diklik
+document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => b.blur()));
+
+/* ---------- Fisika ---------- */
+function collideAxis(axis){
+  const x0 = Math.floor(player.x), x1 = Math.floor(player.x + player.w - 0.0001);
+  const y0 = Math.floor(player.y), y1 = Math.floor(player.y + player.h - 0.0001);
+  for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++){
+    if (!solid(tx,ty)) continue;
+    if (axis === 'x'){
+      if (player.vx > 0) player.x = tx - player.w - 0.0001;
+      else if (player.vx < 0) player.x = tx + 1 + 0.0001;
+      player.vx = 0;
+    } else {
+      if (player.vy > 0){ player.y = ty - player.h - 0.0001; player.onGround = true; }
+      else if (player.vy < 0) player.y = ty + 1 + 0.0001;
+      player.vy = 0;
+    }
+    return;
+  }
+}
+let jumpHeldPrev = false;
+function stepPlayer(dt){
+  const left = keys['a'] || keys['arrowleft'] || touchState.left;
+  const right = keys['d'] || keys['arrowright'] || touchState.right;
+  const jump = keys[' '] || keys['w'] || keys['arrowup'] || touchState.jump;
+  const SPEED = 6.2;
+  player.vx = (right ? SPEED : 0) - (left ? SPEED : 0);
+  if (player.vx !== 0){
+    player.face = player.vx > 0 ? 1 : -1;
+    if (player.onGround) player.walkPhase += dt * 11;
+  }
+  if (jump && player.onGround && !jumpHeldPrev){ player.vy = -12.6; player.onGround = false; sfxJump(); }
+  jumpHeldPrev = !!jump;
+  player.vy = Math.min(player.vy + 34 * dt, 26);
+  player.x += player.vx * dt; collideAxis('x');
+  player.onGround = false;
+  player.y += player.vy * dt; collideAxis('y');
+  player.x = Math.max(0.01, Math.min(WORLD_W - player.w - 0.01, player.x));
+  if (player.y > WORLD_H) spawnPlayer();
+  if (player.punch > 0) player.punch -= dt;
+}
+
+/* ---------- Gambar ---------- */
+function drawBackground(){
+  const sky = ctx.createLinearGradient(0,0,0,viewH);
+  sky.addColorStop(0,'#6db9ec'); sky.addColorStop(0.6,'#a8d8f5'); sky.addColorStop(1,'#d8f0fd');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,viewW,viewH);
+  // matahari
+  ctx.fillStyle = '#fff3b0';
+  ctx.beginPath(); ctx.arc(viewW-90, 84, 34, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,243,176,.35)';
+  ctx.beginPath(); ctx.arc(viewW-90, 84, 52, 0, Math.PI*2); ctx.fill();
+  // awan parallax
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  for (let i=0;i<14;i++){
+    const cx = ((i*613 - cam.x*0.25) % (viewW+340) + viewW+340) % (viewW+340) - 170;
+    const cy = 36 + (i%4)*34 + hash(i,5)*18;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 52, 17, 0, 0, Math.PI*2);
+    ctx.ellipse(cx-34, cy+6, 34, 13, 0, 0, Math.PI*2);
+    ctx.ellipse(cx+36, cy+6, 38, 14, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+  // bukit jauh parallax
+  ctx.fillStyle = 'rgba(94,168,92,.4)';
+  ctx.beginPath(); ctx.moveTo(0, viewH);
+  for (let sx=0; sx<=viewW; sx+=16){
+    const wx = (sx + cam.x*0.45) / TILE;
+    const hy = viewH*0.74 + Math.sin(wx*0.05)*30 + Math.sin(wx*0.013+2)*44;
+    ctx.lineTo(sx, hy);
+  }
+  ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
+}
+function drawPlayer(){
+  const px = (player.x*TILE - cam.x) * scale;
+  const py = (player.y*TILE - cam.y) * scale;
+  const w = player.w*TILE*scale, h = player.h*TILE*scale;
+  const u = h/56; // unit gambar karakter
+  const walking = Math.abs(player.vx) > 0.1 && player.onGround;
+  const swing = walking ? Math.sin(player.walkPhase) : 0;
+  const air = !player.onGround;
+  ctx.save();
+  ctx.translate(px + w/2, py);
+  ctx.scale(player.face, 1);
+  // kaki
+  ctx.fillStyle = '#33526e';
+  const legSwing = air ? 4*u : swing*7*u;
+  ctx.fillRect(-8*u + legSwing*0.6, 40*u, 7*u, 15*u);
+  ctx.fillRect( 1*u - legSwing*0.6, 40*u, 7*u, 15*u);
+  // sepatu
+  ctx.fillStyle = '#d8433a';
+  ctx.fillRect(-9*u + legSwing*0.6, 53*u, 9*u, 4*u);
+  ctx.fillRect( 0*u - legSwing*0.6, 53*u, 9*u, 4*u);
+  // badan (hoodie teal)
+  ctx.fillStyle = '#1f9e9a';
+  ctx.beginPath(); ctx.roundRect(-10*u, 20*u, 20*u, 22*u, 5*u); ctx.fill();
+  ctx.fillStyle = '#17807c'; ctx.fillRect(-10*u, 36*u, 20*u, 6*u);
+  // lengan (mengayun saat hancur/pasang)
+  const punchA = player.punch > 0 ? Math.sin((0.22-player.punch)/0.22*Math.PI) : 0;
+  ctx.strokeStyle = '#1f9e9a'; ctx.lineWidth = 6.5*u; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-8*u, 24*u); ctx.lineTo(-13*u - swing*4*u, 38*u); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8*u, 24*u);
+  ctx.lineTo(13*u + punchA*13*u, 36*u - punchA*9*u); ctx.stroke();
+  // tangan
+  ctx.fillStyle = '#f2c79b';
+  ctx.beginPath(); ctx.arc(13*u + punchA*13*u, 36*u - punchA*9*u, 3.6*u, 0, Math.PI*2); ctx.fill();
+  // kepala
+  ctx.fillStyle = '#f2c79b';
+  ctx.beginPath(); ctx.roundRect(-9*u, 0, 18*u, 19*u, 6*u); ctx.fill();
+  // rambut
+  ctx.fillStyle = '#5b3a24';
+  ctx.beginPath(); ctx.roundRect(-9.5*u, -2*u, 19*u, 9*u, 5*u); ctx.fill();
+  ctx.fillRect(-9.5*u, 3*u, 4*u, 8*u);
+  // mata & mulut
+  ctx.fillStyle = '#263238';
+  ctx.beginPath(); ctx.arc(4.5*u, 11*u, 1.7*u, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#263238'; ctx.lineWidth = 1.4*u;
+  ctx.beginPath(); ctx.arc(4*u, 14.5*u, 3*u, 0.15*Math.PI, 0.75*Math.PI); ctx.stroke();
+  // pipi
+  ctx.fillStyle = 'rgba(244,143,177,.55)';
+  ctx.beginPath(); ctx.arc(8*u, 14*u, 2.4*u, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function draw(){
+  drawBackground();
+  const ts = TILE * scale;
+  const x0 = Math.max(0, Math.floor(cam.x/TILE)), x1 = Math.min(WORLD_W-1, Math.ceil((cam.x + viewW/scale)/TILE));
+  const y0 = Math.max(0, Math.floor(cam.y/TILE)), y1 = Math.min(WORLD_H-1, Math.ceil((cam.y + viewH/scale)/TILE));
+  for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++){
+    const id = world[idx(tx,ty)];
+    if (id === B.AIR) continue;
+    drawBlock(ctx, id, (tx*TILE-cam.x)*scale, (ty*TILE-cam.y)*scale, ts+1, tx, ty);
+  }
+  // sorotan blok target
+  if (started && pointerTile && inWorld(pointerTile.tx, pointerTile.ty) && tileInReach(pointerTile.tx, pointerTile.ty)){
+    const { tx, ty } = pointerTile;
+    const px = (tx*TILE-cam.x)*scale, py = (ty*TILE-cam.y)*scale;
+    if (getBlock(tx,ty) === B.AIR && (mode==='place')){
+      ctx.globalAlpha = 0.45;
+      drawBlock(ctx, HOTBAR[selected], px, py, ts, tx, ty);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5;
+    ctx.strokeRect(px+1.5, py+1.5, ts-3, ts-3);
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1;
+    ctx.strokeRect(px+4, py+4, ts-8, ts-8);
+  }
+  drawPlayer();
+  // partikel
+  for (const p of particles){
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life*2));
+    ctx.fillStyle = p.color;
+    ctx.fillRect((p.x-cam.x)*scale, (p.y-cam.y)*scale, p.size*scale, p.size*scale);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- Loop utama (FPS mengikuti layar) ---------- */
+const fpsEl = document.getElementById('fps');
+const rotateEl = document.getElementById('rotate');
+let lastT = performance.now(), fpsCount = 0, fpsTime = 0, autosaveT = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = (now - lastT) / 1000; lastT = now;
+  if (dt > 0.05) dt = 0.05;
+  fpsCount++; fpsTime += dt;
+  if (fpsTime >= 0.5){ fpsEl.textContent = 'FPS ' + Math.round(fpsCount/fpsTime); fpsCount = 0; fpsTime = 0; }
+
+  const portraitTouch = document.body.classList.contains('touch') && viewH > viewW && started;
+  rotateEl.style.display = portraitTouch ? 'flex' : 'none';
+
+  if (started && !portraitTouch){
+    stepPlayer(dt);
+    // tahan untuk hancur/pasang berulang
+    if (holdAction && pointerTile){
+      holdTimer += dt;
+      if (holdTimer >= 0.24){
+        holdTimer = 0;
+        if (holdAction === 'break') breakBlock(pointerTile.tx, pointerTile.ty);
+        else placeBlock(pointerTile.tx, pointerTile.ty);
+      }
+    }
+    autosaveT += dt;
+    if (autosaveT > 5){ autosaveT = 0; saveGame(); }
+  }
+  for (let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.life -= dt; p.vy += 900*dt; p.x += p.vx*dt; p.y += p.vy*dt;
+    if (p.life <= 0) particles.splice(i,1);
+  }
+  updateCamera(started ? dt : 1);
+  draw();
+}
+
+/* ---------- Mulai ---------- */
+if (!loadGame()){ generateWorld(); spawnPlayer(); }
+selectSlot(Math.min(selected, HOTBAR.length-1));
+setMode('break'); refreshSound();
+cam.x = (player.x*TILE) - viewW/(2*scale); cam.y = (player.y*TILE) - viewH/(2*scale);
+requestAnimationFrame(frame);
+window.addEventListener('beforeunload', saveGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+
+/* API kecil buat pengujian otomatis */
+window.Blokria = { version: VERSION, player, getBlock, breakBlock, placeBlock, selectSlot, setMode,
+  start: () => begin(false), worldSize: [WORLD_W, WORLD_H] };
+
+/* Self-test: buka dengan #selftest untuk verifikasi otomatis */
+if (location.hash === '#selftest'){
+  begin(false);
+  const result = { version: VERSION };
+  const startX = player.x;
+  keys['d'] = true;
+  setTimeout(() => {
+    keys['d'] = false;
+    result.movedRight = +(player.x - startX).toFixed(2);
+    const gy = Math.floor(player.y + player.h + 0.5);
+    const gx = Math.floor(player.x + player.w/2);
+    result.groundBefore = getBlock(gx, gy);
+    result.broke = breakBlock(gx, gy);
+    result.groundAfterBreak = getBlock(gx, gy);
+    selectSlot(2);
+    result.placed = placeBlock(gx, gy);
+    result.groundAfterPlace = getBlock(gx, gy);
+    const yBefore = player.y;
+    keys[' '] = true;
+    setTimeout(() => {
+      keys[' '] = false;
+      result.jumped = +(yBefore - player.y).toFixed(2);
+      result.saved = !!localStorage.getItem(SAVE_KEY);
+      window.__selftest = result;
+      document.title = 'SELFTEST ' + JSON.stringify(result);
+      const d = document.createElement('div');
+      d.id = 'selftest-result'; d.textContent = JSON.stringify(result);
+      d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;background:#000;color:#0f0;padding:8px;font:14px monospace;max-width:90vw;word-break:break-all';
+      document.body.appendChild(d);
+    }, 350);
+  }, 900);
+}
+</script>
+</body>
+</html>
